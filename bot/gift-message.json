@@ -1,0 +1,15 @@
+{
+  "text": "Вика, это для тебя 🌹\n\nНажми на кнопку — внутри роза, собранная из слов для тебя. И кое-что ещё...",
+  "parse_mode": "HTML",
+  "disable_web_page_preview": true,
+  "reply_markup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "Твой подарок 🎁",
+          "url": "https://kevasex-debug.github.io/for-vika/"
+        }
+      ]
+    ]
+  }
+}

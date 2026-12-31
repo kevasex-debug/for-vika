@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="Роза из текста — для тебя">
+  <title>для тебя · роза</title>
+
+  <!-- telegram-web-app.js подгружается скриптом ниже ТОЛЬКО внутри Telegram;
+       по прямой ссылке GitHub Pages внешний запрос вообще не делается. -->
+
+  <style>
+    :root {
+      --bg: #000000;
+      --rose: #ff7ab2;
+      --rose-soft: #ffc2dc;
+      --panel: rgba(12, 10, 14, 0.72);
+      --line: rgba(255, 160, 200, 0.16);
+      --mono: 'SF Mono', 'JetBrains Mono', 'Fira Code', 'Courier New', ui-monospace, monospace;
+      --ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: #f6e8ee;
+      font-family: var(--ui);
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    .stage {
+      position: relative;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      background: #000000;
+      isolation: isolate;
+    }
+
+    /* Мягкое свечение розы: копия основного канваса с CSS-размытием */
+    #glow, #rose {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+    }
+    /* Тихий фон со строками песни «Я хочу быть с тобой» */
+    .lyrics {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      overflow: hidden;
+      pointer-events: none;
+      user-select: none;
+      opacity: .15;
+      -webkit-mask-image: radial-gradient(ellipse 78% 62% at 50% 42%, #000 12%, transparent 100%);
+      mask-image: radial-gradient(ellipse 78% 62% at 50% 42%, #000 12%, transparent 100%);
+    }
+    .lyrics-track {
+      text-align: center;
+      padding: 4% 0;
+      animation: lyricDrift 52s linear infinite;
+    }
+    .lyrics-track p {
+      margin: 0 0 88px;
+      font-family: var(--mono);
+      font-size: clamp(12px, 3vw, 20px);
+      line-height: 1.85;
+      letter-spacing: .2em;
+      color: #ff9cc6;
+      text-shadow: 0 0 22px rgba(255, 90, 160, .35);
+    }
+    @keyframes lyricDrift {
+      from { transform: translateY(0); }
+      to   { transform: translateY(-50%); }
+    }
+
+    #glow {
+      filter: blur(8px) saturate(1.2);
+      opacity: 0.46;
+      mix-blend-mode: screen;
+      z-index: 2;
+    }
+    #rose { z-index: 3; }
+
+    /* Фоновый слой для исходного видео */
+    .video-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      display: none;
+      background: #000;
+    }
+    .stage[data-mode="video"] .video-layer { display: block; }
+    .stage[data-mode="video"] .lyrics,
+    .stage[data-mode="video"] #glow,
+    .stage[data-mode="video"] #rose { opacity: 0; }
+
+    .video-layer video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      background: #000;
+    }
+    .video-layer::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(ellipse at 50% 38%, transparent 30%, rgba(0,0,0,.55) 100%),
+                  linear-gradient(to bottom, rgba(0,0,0,.35), transparent 25%, transparent 60%, rgba(0,0,0,.55));
+    }
+
+    /* Верхняя панель */
+    .topbar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: calc(12px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px))
+               10px calc(14px + env(safe-area-inset-left, 0px));
+    }
+
+    .mark {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: .08em;
+      color: rgba(255, 194, 220, .55);
+      user-select: none;
+      white-space: nowrap;
+    }
+    .mark b { color: var(--rose); font-weight: 600; }
+
+    .controls { display: flex; align-items: center; gap: 8px; }
+
+    .switch {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .05);
+      border: 1px solid rgba(255, 170, 205, .18);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    .switch button {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: rgba(255, 210, 230, .58);
+      font: 500 11px/1 var(--ui);
+      letter-spacing: .02em;
+      padding: 7px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background .25s ease, color .25s ease;
+    }
+    .switch button[aria-pressed="true"] {
+      background: linear-gradient(135deg, rgba(255, 122, 178, .32), rgba(255, 194, 220, .16));
+      color: #fff;
+      box-shadow: inset 0 0 0 1px rgba(255, 170, 205, .28);
+    }
+    .switch button:focus-visible,
+    .replay:focus-visible,
+    .fallback button:focus-visible {
+      outline: 2px solid var(--rose);
+      outline-offset: 2px;
+    }
+
+    .replay {
+      appearance: none;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 170, 205, .18);
+      background: rgba(255, 255, 255, .05);
+      color: rgba(255, 210, 230, .72);
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: transform .25s ease, color .25s ease, border-color .25s ease;
+    }
+    .replay:active { transform: scale(.9); }
+    .replay:hover { color: #fff; border-color: rgba(255, 170, 205, .45); }
+
+    .song-btn {
+      appearance: none;
+      min-width: 30px;
+      height: 30px;
+      padding: 0 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 170, 205, .18);
+      background: rgba(255, 255, 255, .05);
+      color: rgba(255, 210, 230, .72);
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: color .25s ease, border-color .25s ease, background .25s ease, transform .2s ease;
+    }
+    .song-btn:active { transform: scale(.92); }
+    .song-btn.playing {
+      color: #fff;
+      border-color: rgba(255, 160, 205, .55);
+      background: rgba(255, 122, 178, .22);
+      animation: songPulse 2.4s ease-in-out infinite;
+    }
+    @keyframes songPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 122, 178, .32); }
+      50%      { box-shadow: 0 0 0 6px rgba(255, 122, 178, 0); }
+    }
+    .song-btn:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
+
+    /* Личное послание над розой */
+    .caption {
+      position: absolute;
+      left: 50%;
+      top: 58px;
+      transform: translateX(-50%);
+      z-index: 6;
+      width: min(92vw, 520px);
+      text-align: center;
+      font-size: clamp(11px, 3.1vw, 15px);
+      font-weight: 400;
+      line-height: 1.45;
+      letter-spacing: .015em;
+      color: #ffe4ef;
+      text-shadow: 0 0 18px rgba(255, 118, 178, .42), 0 1px 2px rgba(0, 0, 0, .9);
+      text-wrap: balance;
+      pointer-events: none;
+      user-select: none;
+      animation: captionIn 1.8s ease both .25s;
+    }
+    @keyframes captionIn {
+      from { opacity: 0; filter: blur(6px); }
+      to   { opacity: 1; filter: blur(0); }
+    }
+
+    /* Подсказка при отсутствии видео или ограничении автозапуска */
+    .fallback {
+      position: absolute;
+      left: 50%;
+      top: 42%;
+      transform: translate(-50%, -50%);
+      z-index: 5;
+      width: min(86vw, 340px);
+      padding: 22px 20px;
+      border-radius: 16px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      text-align: center;
+      display: none;
+    }
+    .fallback.show { display: block; }
+    .fallback h2 {
+      margin: 0 0 8px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--rose-soft);
+    }
+    .fallback p {
+      margin: 0 0 14px;
+      font-size: 12px;
+      line-height: 1.55;
+      color: rgba(246, 232, 238, .68);
+    }
+    .fallback code {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--rose);
+    }
+    .fallback button {
+      appearance: none;
+      border: 1px solid rgba(255, 170, 205, .35);
+      background: rgba(255, 122, 178, .18);
+      color: #fff;
+      font: 500 12px/1 var(--ui);
+      padding: 10px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    /* Нижнее окно псевдокода */
+    .code-window {
+      position: absolute;
+      left: calc(12px + env(safe-area-inset-left, 0px));
+      right: calc(12px + env(safe-area-inset-right, 0px));
+      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      z-index: 4;
+      height: clamp(150px, 32dvh, 236px);
+      border-radius: 13px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .04);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .code-head {
+      position: relative;
+      flex: 0 0 auto;
+      height: 34px;
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      background: rgba(255, 255, 255, .035);
+      border-bottom: 1px solid rgba(255, 160, 200, .1);
+    }
+    .dots { display: flex; gap: 6px; }
+    .dots i {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: block;
+      opacity: .75;
+    }
+    .dots i:nth-child(1) { background: #ff5f57; }
+    .dots i:nth-child(2) { background: #febc2e; }
+    .dots i:nth-child(3) { background: #28c840; }
+    .code-title {
+      position: absolute;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: rgba(255, 205, 226, .72);
+      letter-spacing: .02em;
+      pointer-events: none;
+    }
+    .code-title em { font-style: normal; color: rgba(255, 205, 226, .42); }
+
+    .code-body {
+      position: relative;
+      flex: 1 1 auto;
+      overflow: hidden;
+      -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 82%, transparent);
+      mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 82%, transparent);
+    }
+    .code-track { will-change: transform; padding: 10px 0 0; }
+    .code-track pre {
+      margin: 0;
+      padding: 0 14px 12px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      line-height: 1.62;
+      color: rgba(236, 224, 232, .72);
+      white-space: pre;
+      tab-size: 4;
+    }
+    .code-track .k  { color: #ff79b0; }
+    .code-track .f  { color: #ffd28a; }
+    .code-track .s  { color: #b9f2c8; }
+    .code-track .c  { color: rgba(180, 160, 178, .48); font-style: italic; }
+    .code-track .n  { color: #a6c8ff; }
+    .code-track .num{ color: #ffb3d1; }
+
+    @media (max-width: 359px) {
+      .topbar { padding-left: 10px; padding-right: 10px; }
+      .mark { font-size: 10px; }
+      .switch button { padding: 6px 9px; font-size: 10px; }
+      .code-window { left: 8px; right: 8px; height: clamp(140px, 29dvh, 180px); }
+      .code-track pre { font-size: 9.5px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .code-track { transform: none !important; }
+      .caption { animation: none; }
+      .lyrics-track, .song-btn.playing { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage" id="stage" data-mode="rose">
+    <!-- Слот под песню «Я хочу быть с тобой»: положите файл в assets/song.mp3 -->
+    <audio id="song" preload="none" loop></audio>
+
+    <div class="video-layer" aria-hidden="true">
+      <!-- Слот под исходное видео: положите файл в assets/source.mp4.
+           Источник подключается при первом переключении в режим «Видео»,
+           чтобы не создавать 404 в консоли, когда файл ещё не добавлен. -->
+      <video id="source" muted playsinline webkit-playsinline preload="metadata" loop></video>
+    </div>
+
+    <div class="lyrics" aria-hidden="true">
+      <div class="lyrics-track">
+        <p>я хочу быть с тобой<br>я хочу быть с тобой<br>я так хочу быть с тобой<br>я хочу быть с тобой, и я буду с тобой</p>
+        <p>я хочу быть с тобой<br>я хочу быть с тобой<br>я так хочу быть с тобой<br>я хочу быть с тобой, и я буду с тобой</p>
+      </div>
+    </div>
+
+    <canvas id="glow" aria-hidden="true"></canvas>
+    <canvas id="rose" role="img" aria-label="Анимированная 3D-роза из повторяющейся фразы «для тебя Викуля»"></canvas>
+
+    <header class="topbar">
+      <div class="mark">rose<b>.txt</b></div>
+      <div class="controls">
+        <div class="switch" role="group" aria-label="Режим отображения">
+          <button type="button" id="btnRose" aria-pressed="true">Роза</button>
+          <button type="button" id="btnVideo" aria-pressed="false">Видео</button>
+        </div>
+        <button type="button" class="song-btn" id="btnSong" aria-label="Включить песню «Я хочу быть с тобой»" title="Включить песню">♪</button>
+        <button type="button" class="replay" id="btnReplay" aria-label="Перезапустить анимацию" title="Ещё раз">↻</button>
+      </div>
+    </header>
+
+    <div class="caption" id="caption">вика я люблю тебя, спасибо, что ты у меня есть, с наступающим, много не пей) Целую!!!</div>
+
+    <div class="fallback" id="fallback" role="status">
+      <h2 id="fbTitle">Видео пока не добавлено</h2>
+      <p id="fbText">Положите исходник в <code>assets/source.mp4</code> — и он появится здесь автоматически.</p>
+      <button type="button" id="fbAction">Показать розу</button>
+    </div>
+
+    <section class="code-window" aria-label="Псевдокод bloom.py">
+      <div class="code-head">
+        <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="code-title">bloom.py <em>— main()</em></div>
+      </div>
+      <div class="code-body" id="codeBody">
+        <div class="code-track" id="codeTrack"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+  (() => {
+    'use strict';
+
+    /* ============================================================
+       ИМЯ: подставь сюда нужное имя — оно повторяется в лепестках
+       ============================================================ */
+    const PHRASE = 'для тебя "Викуля" ';
+    const CHARS = Array.from(PHRASE);
+
+    const TAU = Math.PI * 2;
+    const GOLDEN = 2.399963229728653; // угол золотого сечения: естественная спираль лепестков
+    const LAYERS = [3, 5, 5, 7, 7, 9]; // от тугого сердечка до внешних лепестков
+    const MAX_LAYER = LAYERS.length - 1;
+    const SCATTER_AT = 10.0;        // секунд до рассыпания
+    const SCATTER_DUR = 3.6;        // длительность рассыпания
+    const LOOP_AT = SCATTER_AT + SCATTER_DUR + 1.4;
+    const PITCH = -1.02;            // вид сверху под углом: отчётлива спираль и чаша
+    const FOCAL = 4.2;              // мягкая перспектива для объёма
+    const PETAL_META = [];
+
+    const clamp = (x, a, b) => x < a ? a : (x > b ? b : x);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const easeOut = t => 1 - Math.pow(1 - t, 3);
+    const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+    /* ---------- Палитра: бархатный бордо в сердцевине → жемчужный край ---------- */
+    const STOPS = [
+      [0.00, [38, 4, 18]],
+      [0.18, [92, 12, 42]],
+      [0.40, [168, 28, 72]],
+      [0.62, [228, 78, 128]],
+      [0.82, [255, 162, 198]],
+      [1.00, [255, 246, 250]]
+    ];
+    const PALETTE = Array.from({ length: 48 }, (_, i) => {
+      const t = i / 47;
+      let k = 0;
+      while (k < STOPS.length - 2 && t > STOPS[k + 1][0]) k++;
+      const [t0, c0] = STOPS[k], [t1, c1] = STOPS[k + 1];
+      const f = (t - t0) / (t1 - t0);
+      return `rgb(${Math.round(lerp(c0[0], c1[0], f))},${Math.round(lerp(c0[1], c1[1], f))},${Math.round(lerp(c0[2], c1[2], f))})`;
+    });
+
+    /* ---------- DOM ---------- */
+    const stage = document.getElementById('stage');
+    const roseCanvas = document.getElementById('rose');
+    const glowCanvas = document.getElementById('glow');
+    const ctx = roseCanvas.getContext('2d', { alpha: true });
+    const gctx = glowCanvas.getContext('2d', { alpha: true });
+    const video = document.getElementById('source');
+    const song = document.getElementById('song');
+    const btnSong = document.getElementById('btnSong');
+    const fallback = document.getElementById('fallback');
+    const fbTitle = document.getElementById('fbTitle');
+    const fbText = document.getElementById('fbText');
+    const fbAction = document.getElementById('fbAction');
+    const btnRose = document.getElementById('btnRose');
+    const btnVideo = document.getElementById('btnVideo');
+    const btnReplay = document.getElementById('btnReplay');
+    const codeTrack = document.getElementById('codeTrack');
+    const codeBody = document.getElementById('codeBody');
+
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    /* ---------- Размеры и сетка точек ---------- */
+    let W = 0, H = 0, DPR = 1, cell = 6, cols = 1, rows = 1;
+    let zbuf = new Float32Array(1);
+    let fontPx = 7;
+    let points = [];
+    let ambient = [];
+
+    function buildPoints() {
+      const narrow = W < 360;
+      const nu = narrow ? 9 : 12;   // шагов вдоль лепестка
+      const nv = narrow ? 6 : 8;    // шагов поперёк лепестка
+      points = [];
+      PETAL_META.length = 0;
+      let globalPetal = 0;
+      let index = 0;
+
+      for (let layer = 0; layer < LAYERS.length; layer++) {
+        PETAL_META[layer] = [];
+        for (let i = 0; i < LAYERS[layer]; i++) {
+          const s = globalPetal * 13.7 + layer * 5.3 + i * 2.1;
+          PETAL_META[layer][i] = {
+            phi0: globalPetal * GOLDEN + (hash(s) - 0.5) * 0.16,
+            lenK: 0.92 + hash(s + 1) * 0.17,
+            spreadK: 0.90 + hash(s + 2) * 0.22,
+            hK: 0.93 + hash(s + 3) * 0.15,
+            rufflePhase: hash(s + 4) * TAU,
+            tilt: (hash(s + 5) - 0.5) * 0.10,
+            tone: (hash(s + 6) - 0.5) * 0.06
+          };
+          globalPetal++;
+
+          for (let a = 0; a < nu; a++) {
+            // чуть плотнее у закруглённого края, где сильнее изгиб
+            const f = a / (nu - 1);
+            const u = 0.04 + 0.96 * (1 - Math.pow(1 - f, 1.2));
+            for (let b = 0; b < nv; b++) {
+              const t = -1 + 2 * (b / (nv - 1));
+              const v = Math.sign(t) * Math.pow(Math.abs(t), 0.86);
+              const seed = index * 3.17 + layer * 19.3 + i * 7.7;
+              const ang = hash(seed) * TAU;
+              points.push({
+                layer, i, u, v,
+                ch: CHARS[index % CHARS.length],
+                vx: Math.cos(ang) * (0.55 + hash(seed + 1) * 1.35),
+                vy: (hash(seed + 2) - 0.22) * 1.7,
+                vz: Math.sin(ang) * (0.55 + hash(seed + 3) * 1.35),
+                spin: (hash(seed + 4) - 0.5) * 2.4
+              });
+              index++;
+            }
+          }
+        }
+      }
+      ambient = Array.from({ length: narrow ? 22 : 34 }, (_, k) => ({
+        x: hash(k * 9.13), y: hash(k * 4.71),
+        r: 0.5 + hash(k * 2.33) * 1.1,
+        sp: 0.006 + hash(k * 6.19) * 0.014,
+        ph: hash(k * 8.43) * TAU
+      }));
+    }
+
+    function resize() {
+      const rect = stage.getBoundingClientRect();
+      W = Math.max(1, Math.round(rect.width));
+      H = Math.max(1, Math.round(rect.height));
+      DPR = Math.min(window.devicePixelRatio || 1, W < 400 ? 1.75 : 2);
+
+      roseCanvas.width = Math.round(W * DPR);
+      roseCanvas.height = Math.round(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Канвас свечения в половинном разрешении
+      glowCanvas.width = Math.max(1, Math.round(W * 0.5));
+      glowCanvas.height = Math.max(1, Math.round(H * 0.5));
+
+      const codeEl = document.querySelector('.code-window');
+      const cw = codeWindowHeight();
+      const codeTop = codeEl ? codeEl.getBoundingClientRect().top - rect.top : H - cw - 14;
+      const bar = document.querySelector('.topbar');
+      const caption = document.getElementById('caption');
+      if (bar && caption) {
+        caption.style.top = Math.round(bar.getBoundingClientRect().bottom - rect.top + 4) + 'px';
+      }
+      const areaTop = caption
+        ? caption.getBoundingClientRect().bottom - rect.top + 10
+        : 56;
+      roseArea = Math.max(140, codeTop - areaTop - 10);
+      roseScale = Math.min(W * 0.24, roseArea * 0.33);
+      roseCX = W * 0.5;
+      roseCY = areaTop + roseArea * 0.5 + roseScale * 0.05;
+
+      fontPx = clamp(roseScale / 19, 4.8, 8.2);
+      cell = Math.max(4, fontPx * 0.68);
+      cols = Math.ceil(W / cell) + 2;
+      rows = Math.ceil(H / cell) + 2;
+      zbuf = new Float32Array(cols * rows);
+
+      buildPoints();
+    }
+
+    let roseArea = 300, roseScale = 140, roseCX = 0, roseCY = 0;
+    function codeWindowHeight() {
+      const el = document.querySelector('.code-window');
+      return el ? el.getBoundingClientRect().height : 190;
+    }
+
+    /* ---------- Геометрия лепестка: petal(layer, i, u, v, bloom) ---------- */
+    function petal(layer, i, u, v, bloom) {
+      const m = PETAL_META[layer][i];
+      const frac = layer / MAX_LAYER;
+      // Внутренние слои раскрываются первыми, внешние «сторожевые» — с отставанием
+      const open = clamp((bloom - layer * 0.055) / (1 - layer * 0.055), 0, 1);
+
+      // Слегка сердцевидный край с волнистостью
+      const notch = 0.055 * Math.exp(-Math.pow(v * 3.2, 2)) * Math.pow(u, 6);
+      const uu = Math.max(0, u - notch);
+      const ruffle = 0.022 * Math.sin(v * Math.PI * 3 + m.rufflePhase) * Math.pow(uu, 4);
+
+      const baseR = 0.05 + 0.13 * layer;
+      const len = (0.20 + 0.095 * layer) * m.lenK;
+      let r = baseR + uu * len * (0.34 + 0.66 * open);
+
+      // Округлая широкая пластина: узкое основание → пологий край
+      const width = Math.pow(Math.sin(Math.PI * Math.pow(uu, 0.62)), 0.78) * (0.78 + 0.22 * uu);
+      const halfArc = width * (0.21 + 0.075 * layer) * m.spreadK;
+      const curlIn = Math.pow(uu, 4) * 0.095 * (1 - frac) * open; // сердечко заворачивается внутрь
+      const rr = Math.max(0.04, r - curlIn);
+      const phi = m.phi0 + (v * halfArc) / rr + (1 - open) * 0.85 * uu + m.tilt * uu;
+
+      // Края отгибаются наружу, у внешних лепестков кончик отворачивается вниз
+      const edge = v * v;
+      r += edge * (0.035 + 0.075 * open) * (0.45 + 0.14 * layer) + ruffle;
+
+      const rise = (0.94 - 0.075 * layer) * m.hK * Math.sin(uu * Math.PI * 0.58);
+      const reflex = Math.pow(uu, 3) * (0.04 + 0.14 * frac) * open;
+      const y = rise - edge * (0.07 + 0.05 * layer) * (0.5 + 0.5 * open)
+                - reflex - 0.42;
+      return [r * Math.sin(phi), y, r * Math.cos(phi)];
+    }
+
+    function normalAt(layer, i, u, v, bloom, p) {
+      const e = 0.012;
+      const pu = petal(layer, i, Math.min(1, u + e), v, bloom);
+      const pv = petal(layer, i, u, Math.min(1, v + e), bloom);
+      const a = [pu[0] - p[0], pu[1] - p[1], pu[2] - p[2]];
+      const b = [pv[0] - p[0], pv[1] - p[1], pv[2] - p[2]];
+      let n = [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0]
+      ];
+      const len = Math.hypot(n[0], n[1], n[2]) || 1;
+      n[0] /= len; n[1] /= len; n[2] /= len;
+      // Ориентируем нормаль наружу и вверх от оси розы
+      if (n[0] * p[0] + n[2] * p[2] + n[1] * 0.45 < 0) {
+        n[0] = -n[0]; n[1] = -n[1]; n[2] = -n[2];
+      }
+      return n;
+    }
+
+    /* ---------- Освещение: diffuse + fill + rim + подповерхностный свет ---------- */
+    const LIGHT = (() => {
+      const l = [-0.38, 0.68, 0.63];
+      const m = Math.hypot(...l);
+      return [l[0] / m, l[1] / m, l[2] / m];
+    })();
+    const FILL = (() => {
+      const l = [0.72, -0.10, 0.42];
+      const m = Math.hypot(...l);
+      return [l[0] / m, l[1] / m, l[2] / m];
+    })();
+    const HALF = (() => {
+      const h = [LIGHT[0], LIGHT[1], LIGHT[2] + 1];
+      const m = Math.hypot(...h);
+      return [h[0] / m, h[1] / m, h[2] / m];
+    })();
+
+    function shade(diffuse, fill, rim, sss, spec, ao, depth, tone) {
+      const lum = (0.08 + 0.62 * diffuse + 0.16 * fill + 0.48 * rim + sss + spec + tone) * ao * depth;
+      const idx = Math.round(clamp(lum, 0, 1) * (PALETTE.length - 1));
+      return PALETTE[idx];
+    }
+
+    /* ---------- Рендер кадра ---------- */
+    function render(t) {
+      ctx.clearRect(0, 0, W, H);
+      gctx.clearRect(0, 0, glowCanvas.width, glowCanvas.height);
+
+      const bloom = 0.04 + 0.96 * easeOut(clamp(t / 5.2, 0, 1));
+      const yaw = reduceMotion ? 0.15 : t * 0.24 + Math.sin(t * 0.42) * 0.09;
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const cp = Math.cos(PITCH), sp = Math.sin(PITCH);
+
+      const scatter = clamp((t - SCATTER_AT) / SCATTER_DUR, 0, 1);
+      const drift = scatter * scatter * (3 - 2 * scatter);
+      const alpha = 1 - drift;
+
+      // Фоновые искры
+      if (alpha > 0.02) {
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.38;
+        for (let k = 0; k < ambient.length; k++) {
+          const m = ambient[k];
+          const ax = (m.x - 0.5) * W * 0.92 + Math.sin(t * 0.4 + m.ph) * 12;
+          const ay = ((m.y - t * m.sp) % 1 + 1) % 1 * (roseArea + 60) + 30;
+          ctx.fillStyle = PALETTE[24 + (k % 16)];
+          ctx.beginPath();
+          ctx.arc(ax, ay, m.r, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      if (alpha <= 0.01) return;
+
+      zbuf.fill(-1e9);
+      ctx.font = `${fontPx.toFixed(1)}px 'Courier New', ui-monospace, monospace`;
+      ctx.globalAlpha = alpha;
+
+      // Собираем и сортируем проекции от дальних к ближним
+      const batch = [];
+      for (let k = 0; k < points.length; k++) {
+        const pt = points[k];
+        const p = petal(pt.layer, pt.i, pt.u, pt.v, bloom);
+        const n = normalAt(pt.layer, pt.i, pt.u, pt.v, bloom, p);
+
+        // Вращение точки и нормали
+        const x1 = p[0] * cy + p[2] * sy;
+        const z1 = -p[0] * sy + p[2] * cy;
+        const y2 = p[1] * cp - z1 * sp;
+        const z2 = p[1] * sp + z1 * cp;
+
+        const nx1 = n[0] * cy + n[2] * sy;
+        const nz1 = -n[0] * sy + n[2] * cy;
+        const ny2 = n[1] * cp - nz1 * sp;
+        const nz2 = n[1] * sp + nz1 * cp;
+
+        let x = x1, y = y2, z = z2;
+        if (drift > 0) {
+          x += pt.vx * drift * 1.65 + Math.sin(pt.spin + drift * 3) * 0.12 * drift;
+          y += pt.vy * drift * 1.45 - drift * drift * 0.55;
+          z += pt.vz * drift * 1.20;
+        }
+
+        const persp = FOCAL / (FOCAL - clamp(z, -2.2, 2.2));
+        const sx = roseCX + x * roseScale * persp;
+        const sy2 = roseCY - y * roseScale * persp;
+        if (sx < -20 || sx > W + 20 || sy2 < -20 || sy2 > H + 20) continue;
+
+        // Мягкий направленный свет, заполняющий свет, просвет лепестка и бархатный блик
+        const diffuse = Math.max(0, nx1 * LIGHT[0] + ny2 * LIGHT[1] + nz2 * LIGHT[2]);
+        const fill = Math.max(0, nx1 * FILL[0] + ny2 * FILL[1] + nz2 * FILL[2]);
+        const rim = Math.pow(1 - Math.max(0, nz2), 2.5);
+        const sss = Math.pow(Math.max(0, -(nx1 * LIGHT[0] + ny2 * LIGHT[1] + nz2 * LIGHT[2])), 1.5) * 0.16;
+        const ndh = Math.max(0, nx1 * HALF[0] + ny2 * HALF[1] + nz2 * HALF[2]);
+        const spec = Math.pow(ndh, 16) * 0.30;
+
+        // Затенение глубины чаши и основания лепестка + воздушная перспектива
+        const rWorld = Math.hypot(p[0], p[2]);
+        const ao = (0.58 + 0.42 * clamp((rWorld - 0.04) / 1.25, 0, 1))
+                 * (0.74 + 0.26 * clamp(pt.u / 0.38, 0, 1));
+        const depth = 0.80 + 0.20 * clamp((z2 + 1.3) / 2.6, 0, 1);
+        const tone = PETAL_META[pt.layer][pt.i].tone;
+
+        batch.push({ sx, sy: sy2, z, ch: pt.ch,
+          color: shade(diffuse, fill, rim, sss, spec, ao, depth, tone) });
+      }
+
+      batch.sort((a, b) => a.z - b.z);
+
+      // Z-буфер по ячейкам + вывод символов фразы
+      for (let k = 0; k < batch.length; k++) {
+        const q = batch[k];
+        const gx = clamp(Math.floor(q.sx / cell) + 1, 0, cols - 1);
+        const gy = clamp(Math.floor(q.sy / cell) + 1, 0, rows - 1);
+        const idx = gy * cols + gx;
+        if (q.z <= zbuf[idx]) continue;
+        zbuf[idx] = q.z;
+        ctx.fillStyle = q.color;
+        ctx.fillText(q.ch, q.sx, q.sy);
+      }
+      ctx.globalAlpha = 1;
+
+      // Мягкое свечение через половинную копию основного канваса
+      gctx.drawImage(roseCanvas, 0, 0, glowCanvas.width, glowCanvas.height);
+    }
+
+    /* ============================================================
+       Подсветка и плавная прокрутка псевдокода
+       ============================================================ */
+    const CODE = `# bloom.py — главный рендер розы из текста
+import math
+
+PHRASE = 'для тебя "Викуля" '
+LAYERS = (3, 5, 5, 7, 7, 9)
+GOLDEN = 2.399963  # филлотаксис: спираль 137.5°
+
+def petal(layer, i, u, v, bloom):
+    open = clamp((bloom - layer * 0.055) / (1 - layer * 0.055), 0, 1)
+    notch = 0.055 * exp(-(v * 3.2) ** 2) * u ** 6
+    uu  = max(0, u - notch)
+    r   = (0.05 + 0.13 * layer) + uu * (0.20 + 0.095 * layer) * (0.34 + 0.66 * open)
+    w   = sin(pi * uu ** 0.62) ** 0.78 * (0.78 + 0.22 * uu)
+    phi = phi0 + (v * w * (0.21 + 0.075 * layer)) / r + (1 - open) * 0.85 * uu
+    r  += v * v * (0.035 + 0.075 * open)
+    y   = (0.94 - 0.075 * layer) * sin(uu * pi * 0.58) - v * v * 0.09 - reflex
+    return (r * sin(phi), y - 0.42, r * cos(phi))
+
+def shade(diffuse, fill, rim, sss, spec, ao, depth, tone):
+    lum = (0.08 + 0.62 * diffuse + 0.16 * fill
+           + 0.48 * rim + sss + spec + tone) * ao * depth
+    return palette[int(clamp(lum, 0, 1) * 47)]
+
+def render(t):
+    bloom = 0.04 + 0.96 * ease_out(clamp(t / 5.2, 0, 1))
+    yaw   = t * 0.24 + sin(t * 0.42) * 0.09
+    zbuf.fill(-INF)
+    for layer, count in enumerate(LAYERS):
+        for i in range(count):
+            for u, v in grid:
+                p, n = petal(layer, i, u, v, bloom)
+                sx, sy, z = project(rotate(p, yaw, PITCH))
+                if z > zbuf[cell(sx, sy)]:
+                    zbuf[cell(sx, sy)] = z
+                    draw(PHRASE[index % len(PHRASE)],
+                         sx, sy, shade(*light(n, z)))
+
+def main():
+    while True:
+        render(clock())
+        if clock() > 10.0:
+            scatter(particles, fade=True)`;
+
+    const KEYWORDS = new Set(['import', 'def', 'return', 'for', 'in', 'if', 'else', 'while', 'True', 'False', 'None']);
+    const FUNCS = new Set(['petal', 'shade', 'render', 'main', 'scatter', 'project', 'rotate', 'draw', 'ease_out', 'clamp', 'enumerate', 'range', 'len', 'int', 'sin', 'cos', 'abs', 'exp', 'max']);
+    const CONSTS = new Set(['TAU', 'pi', 'INF', 'PHRASE', 'LAYERS', 'PITCH', 'GOLDEN', 'zbuf', 'palette']);
+
+    function escapeHtml(s) {
+      return s.replace(/[&<>]/g, c => c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;');
+    }
+    function highlight(code) {
+      const re = /(#.*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b([A-Za-z_]\w*)\b|\b(\d+(?:\.\d+)?)\b/g;
+      let out = '', last = 0, m;
+      while ((m = re.exec(code)) !== null) {
+        out += escapeHtml(code.slice(last, m.index));
+        if (m[1]) out += `<span class="c">${escapeHtml(m[1])}</span>`;
+        else if (m[2]) out += `<span class="s">${escapeHtml(m[2])}</span>`;
+        else if (m[3]) {
+          const cls = KEYWORDS.has(m[3]) ? 'k' : FUNCS.has(m[3]) ? 'f' : CONSTS.has(m[3]) ? 'n' : '';
+          out += cls ? `<span class="${cls}">${escapeHtml(m[3])}</span>` : escapeHtml(m[3]);
+        } else out += `<span class="num">${m[4]}</span>`;
+        last = re.lastIndex;
+      }
+      return out + escapeHtml(code.slice(last));
+    }
+
+    const html = highlight(CODE);
+    codeTrack.innerHTML = `<pre>${html}</pre><pre aria-hidden="true">${html}</pre>`;
+    let codeOffset = 0, codeHeight = 0;
+    function measureCode() {
+      codeHeight = codeTrack.firstElementChild ? codeTrack.firstElementChild.getBoundingClientRect().height : 0;
+    }
+
+    /* ============================================================
+       Режимы: Роза / Видео и безопасная обработка ошибок
+       ============================================================ */
+    let mode = 'rose';
+    let videoFailed = false;
+    let videoSourceAttached = false;
+    let fallbackAction = null;
+
+    function showFallback(title, text, actionLabel, action) {
+      fbTitle.textContent = title;
+      fbText.innerHTML = text;
+      fbAction.textContent = actionLabel;
+      fallbackAction = action;
+      fallback.classList.add('show');
+    }
+    function hideFallback() {
+      fallback.classList.remove('show');
+      fallbackAction = null;
+    }
+    fbAction.addEventListener('click', () => {
+      const fn = fallbackAction;
+      hideFallback();
+      if (fn) fn();
+    });
+
+    let videoCheckTimer = 0;
+    function handleVideoFailure() {
+      videoFailed = true;
+      clearTimeout(videoCheckTimer);
+      if (mode === 'video') {
+        showFallback('Видео пока не добавлено',
+          'Положите исходник в <code>assets/source.mp4</code> — и он появится здесь автоматически.',
+          'Показать розу', () => setMode('rose'));
+      }
+    }
+
+    function setMode(next) {
+      mode = next;
+      stage.dataset.mode = next;
+      btnRose.setAttribute('aria-pressed', String(next === 'rose'));
+      btnVideo.setAttribute('aria-pressed', String(next === 'video'));
+      hideFallback();
+
+      clearTimeout(videoCheckTimer);
+      if (next === 'rose') {
+        video.pause();
+        startTime = performance.now();
+      } else {
+        if (videoFailed) {
+          showFallback('Видео пока не добавлено',
+            'Положите исходник в <code>assets/source.mp4</code> — и он появится здесь автоматически.',
+            'Показать розу', () => setMode('rose'));
+          return;
+        }
+        if (!videoSourceAttached) {
+          videoSourceAttached = true;
+          const src = document.createElement('source');
+          src.src = 'assets/source.mp4';
+          src.type = 'video/mp4';
+          src.addEventListener('error', handleVideoFailure);
+          video.appendChild(src);
+          video.load();
+        }
+        // Защита на случай, если браузер не прислал событие ошибки
+        videoCheckTimer = setTimeout(() => {
+          if (mode === 'video' && video.readyState < 1) handleVideoFailure();
+        }, 2200);
+        tryVideoPlay();
+      }
+    }
+
+    function tryVideoPlay() {
+      if (videoFailed) return;
+      let p;
+      try { p = video.play(); } catch (e) { p = Promise.reject(e); }
+      Promise.resolve(p).catch(() => {
+        if (mode !== 'video') return;
+        showFallback('Нажмите, чтобы воспроизвести',
+          'Браузер ограничил автозапуск. Коснитесь кнопки ниже, чтобы включить видео.',
+          'Воспроизвести', tryVideoPlay);
+      });
+    }
+
+    video.addEventListener('error', handleVideoFailure);
+    btnRose.addEventListener('click', () => setMode('rose'));
+    btnVideo.addEventListener('click', () => setMode('video'));
+    btnReplay.addEventListener('click', () => {
+      if (mode === 'video') setMode('rose');
+      startTime = performance.now();
+    });
+
+    /* ---------- Песня «Я хочу быть с тобой»: assets/song.mp3 ---------- */
+    let songAttached = false;
+    let songFailed = false;
+    let songPlaying = false;
+    let songUserPaused = false;
+    let songWantHint = false;
+
+    function showSongMissingHint() {
+      songWantHint = false;
+      showFallback('Песня пока не добавлена',
+        'Положите файл «Я хочу быть с тобой» в <code>assets/song.mp3</code> — и он заиграет при первом касании.',
+        'Понятно', hideFallback);
+    }
+
+    function setSongUI(on) {
+      songPlaying = on;
+      btnSong.classList.toggle('playing', on);
+      btnSong.textContent = on ? '♫' : '♪';
+      btnSong.setAttribute('aria-label', on
+        ? 'Выключить песню'
+        : 'Включить песню «Я хочу быть с тобой»');
+      btnSong.title = on ? 'Выключить песню' : 'Включить песню';
+    }
+
+    function attachSong() {
+      if (songAttached) return;
+      songAttached = true;
+      const src = document.createElement('source');
+      src.src = 'assets/song.mp3';
+      src.type = 'audio/mpeg';
+      src.addEventListener('error', () => {
+        songFailed = true;
+        setSongUI(false);
+        if (songWantHint) showSongMissingHint();
+      });
+      song.appendChild(src);
+      song.load();
+    }
+
+    function startSong(showHint) {
+      songWantHint = showHint;
+      if (songFailed) {
+        if (showHint) showSongMissingHint();
+        return;
+      }
+      attachSong();
+      let p;
+      try { p = song.play(); } catch (e) { p = Promise.reject(e); }
+      Promise.resolve(p).then(() => {
+        songWantHint = false;
+        setSongUI(true);
+      }).catch(err => {
+        setSongUI(false);
+        if (err && err.name === 'NotAllowedError') {
+          if (songWantHint) {
+            songWantHint = false;
+            showFallback('Разрешите звук',
+              'Браузер ограничил автозапуск. Коснитесь кнопки ещё раз, чтобы включить песню.',
+              'Включить', () => startSong(true));
+          }
+        } else {
+          songFailed = true;
+          if (songWantHint) showSongMissingHint();
+        }
+      });
+      // Если браузер не прислал событие ошибки для отсутствующего файла
+      if (showHint) setTimeout(() => {
+        if (songWantHint && !songPlaying && song.readyState < 1) {
+          songFailed = true;
+          showSongMissingHint();
+        }
+      }, 2200);
+    }
+
+    btnSong.addEventListener('click', () => {
+      if (songPlaying) {
+        song.pause();
+        songUserPaused = true;
+        setSongUI(false);
+      } else {
+        songUserPaused = false;
+        startSong(true);
+      }
+    });
+
+    // Мобильные браузеры разрешают звук только после жеста пользователя
+    stage.addEventListener('pointerdown', e => {
+      if (songPlaying || songUserPaused || songFailed) return;
+      if (e.target.closest('#btnSong, .fallback')) return;
+      startSong(false);
+    });
+
+    /* ---------- Telegram WebApp (только внутри Telegram) ---------- */
+    function initTelegram(tg) {
+      if (window.__tgReady) return;
+      const inside = Boolean(tg.initData) || (tg.platform && tg.platform !== 'unknown');
+      if (!inside) return;
+      window.__tgReady = true;
+      try { tg.ready(); tg.expand(); } catch (e) { /* игнорируем */ }
+    }
+    window.__initTelegram = () => {
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg) { initTelegram(tg); return; }
+      // window.TelegramWebApp внедряется только WebView самого Telegram
+      if (!window.TelegramWebApp || window.__tgLoading) return;
+      window.__tgLoading = true;
+      const s = document.createElement('script');
+      s.src = 'https://telegram.org/js/telegram-web-app.js';
+      s.async = true;
+      s.onload = () => {
+        const api = window.Telegram && window.Telegram.WebApp;
+        if (api) initTelegram(api);
+      };
+      s.onerror = () => { window.__tgLoading = false; };
+      document.head.appendChild(s);
+    };
+    window.addEventListener('load', window.__initTelegram);
+
+    /* ---------- Главный цикл ---------- */
+    let startTime = performance.now();
+    let prev = startTime;
+
+    function main(now) {
+      const dt = Math.min(0.05, (now - prev) / 1000);
+      prev = now;
+
+      if (mode === 'rose') {
+        let t = (now - startTime) / 1000;
+        if (t > LOOP_AT) { startTime = now; t = 0; }
+        render(t);
+      }
+
+      if (!reduceMotion && codeHeight > 0) {
+        codeOffset = (codeOffset + dt * 20) % codeHeight;
+        codeTrack.style.transform = `translate3d(0, ${-codeOffset.toFixed(2)}px, 0)`;
+      }
+      requestAnimationFrame(main);
+    }
+
+    window.addEventListener('resize', () => { resize(); measureCode(); });
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => { resize(); measureCode(); }).observe(stage);
+    }
+    resize();
+    measureCode();
+    window.__initTelegram();
+    requestAnimationFrame(main);
+  })();
+  </script>
+</body>
+</html>
